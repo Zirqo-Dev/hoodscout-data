@@ -762,6 +762,19 @@ If H-0003's eff_n is below 100 or its token count below 20 at the pinned commit:
 - its section of the 2026-11-09 report is an interim exposure, disclosed as such;
 - H-0003 is read at the first Monday pinned commit after its gates are met, by this same procedure.
 
+#### 7b. If H-0009 is not ready at its read date (owner, 2026-11-30, blind)
+
+evaluate_confirm.py's lock checks only the date, and evaluate.py computes a hypothesis's metric before it checks the gates (step 7), so an unblinded run while H-0009 is waiting would print its numbers. The blind count on 2026-11-30 was eff_n 69 of 100, so the gates may still be unmet on 2026-12-07. To avoid any interim exposure:
+
+1. On each read Monday from 2026-12-07, pin the first collector commit whose data timestamp is at or after 07:00Z (as in step 2) and first run `python scripts/evaluate_confirm.py` (blind, the default) at that pin.
+2. If that blind output shows H-0009's gates met (eff_n at least 100, tokens at least 20, and any week gate the evaluator applies, as printed, never recomputed by hand), that pin is the read: continue with steps 3 to 10, including 9b.
+3. If any gate is unmet, do not run `--unblind` or `--report`. Nothing is exposed and nothing needs disclosing. H-0009 stays `registered` while the evaluator says `waiting`. Repeat step 1 the next Monday.
+4. If stop_by (2027-02-15) arrives with the gates still unmet, a person records `expired`, naming that day's blind output.
+5. Only the gates decide the timing. The censoring share (gone_unseen against max_censored_pct) is not a gate, and the read never waits for it to fall; it is applied at the read as registered (step 5).
+6. Until H-0009 is read or expires, the step 1 ban on `evaluate.py --unblind`, `evaluate.py --report` and `label.py --summary` on current data continues, because H-0003's population includes H-0009's rows. Unblinded H-0003 checks still run only in a worktree at the read pin a782e6e5.
+
+This changes no code, no registry line, no threshold and no clause. It decides only when the one unblinded run happens.
+
 #### 8. Freeze rule
 
 Once an evaluator join exists for a hypothesis, none of these may change: its rule, exclusion list, threshold, population filter or deciding statistic. Any such change is a new hypothesis, registered with a fresh watermark and counted in the tally. This holds now for H-0001 to H-0003, and for H-0007 once its join is built.
