@@ -817,6 +817,27 @@ Before recording any H-0009 verdict, the person:
 3. does an independent recompute of the clauses, in a separate worktree at the read pin, by code other than evaluate_confirm.py;
 4. applies the step 9 reading rule. A pass that does not survive is recorded INCONCLUSIVE (data quality: exit print from another pool). This check can only move a pass to inconclusive; it never creates a pass or a fail.
 
+#### 9c. H-0010 read day (HS-126; owner, 2026-11-30, blind)
+
+H-0010 (registry line 10, cc5ab96f) is read by `scripts/evaluate_followup.py`, not by evaluate.py. Its own lock refuses `--unblind` and `--report` before 2026-12-14T07:00Z and on any checkout whose `data/latest.json` generated_at is earlier. Unlike evaluate.py, it checks its gates before it decides: with fewer than 60 evaluable tokens in an arm, an unblinded run prints only blind counts and `waiting`, and `--report` writes no file.
+
+1. Pin. The first collector commit whose `data/latest.json` generated_at is at or after 07:00Z on the read Monday (first 2026-12-14), in a fresh full (not shallow) clone checked out at that commit. The hash goes in the report.
+2. Blind audit, committed before unblinding:
+   - the registry is append-only, and line 10's sha256 without its trailing newline starts e8b44cb7;
+   - `scripts/evaluate_followup.py` and `tests/test_evaluate_followup.py` are unchanged since 9440269f (evaluator blob bc4b7503a547), or each later change is listed and shown verdict-neutral;
+   - changes since 9440269f to `scripts/label.py`, and since cc5ab96f to `scripts/followup.py`, `.github/workflows/followup.yml` and `scripts/collect.py`, are listed (as of 2026-11-30 the only one is 9c41e182);
+   - from the watch meta sidecars at the pin, counts only: runs since 9c41e182, how many stopped early, and the range of pools_not_returned;
+   - `python scripts/evaluate_followup.py` (blind) at the pin, its output recorded.
+3. Gates. If the blind run shows fewer than 60 evaluable tokens in either arm, stop: no `--unblind`, no `--report`; repeat steps 1 and 2 the next Monday. From the 2027-03-15T07:00Z pin, a short arm is recorded `expired`. On 2026-11-30 both arms were above 60 (blind counts). The censored shares are not gates, and the read never waits for them to change.
+4. One run: `python scripts/evaluate_followup.py --unblind --report`, once. A run that crashes before printing a decision word may be re-run after a fix; a run that printed one is the read. The report is committed unchanged, and commentary goes in a separate commit. Nothing else is unblinded that day: while H-0009 waits under step 7b, the step 1 ban on `evaluate.py --unblind`, `evaluate.py --report` and `label.py --summary` on current data still holds.
+5. Inspect before recording: the report-only sections (the 25k and 100k floors, deaths by clause kind, wide first-dead pairs, the interval) and every drop and censored count by arm. They never change the status the evaluator printed.
+6. Disclosures in the Results row and the Layer 3d note, in addition to the two the report prints itself (the 9c41e182 watch change with the 2026-11-13 to 2026-11-16 429s, and entry liquidity 0 meaning unknown, HS-102):
+   - Follow-up watch after 9c41e182 (HS-95): from about 2026-11-16 the watch runs still stopped early at the second 429, and many pools a run were not returned and carried to the next run (counts from step 2). Fewer known points can raise the censored share. Candle backfills stalled too; H-0010 does not read candles.
+   - Main pool (HS-131): entry liquidity is the data/log liq, a sum over the pools collect.py has seen. When a token's real pool falls off GeckoTerminal's lists, a dust pool can become its main pool, which can put a token in the wrong arm.
+7. Record the verdict as in step 10, and on the Board card for H-0010.
+
+This changes no code, no registry line, no threshold and no clause.
+
 #### 10. Recording the verdict
 
 The evaluator never writes the registry. A verdict is recorded in three places:
