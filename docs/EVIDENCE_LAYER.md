@@ -775,6 +775,8 @@ evaluate_confirm.py's lock checks only the date, and evaluate.py computes a hypo
 
 This changes no code, no registry line, no threshold and no clause. It decides only when the one unblinded run happens.
 
+Applied 2026-12-07: the gates were met at the first read Monday's pin, 6620969a, and H-0009 was read that day (Results, Read of 2026-12-07).
+
 #### 8. Freeze rule
 
 Once an evaluator join exists for a hypothesis, none of these may change: its rule, exclusion list, threshold, population filter or deciding statistic. Any such change is a new hypothesis, registered with a fresh watermark and counted in the tally. This holds now for H-0001 to H-0003, and for H-0007 once its join is built.
@@ -1243,3 +1245,23 @@ Replication (step 9): the H-0003 pass gets a confirmation hypothesis (same popul
 ### Post-read correction, 2026-11-10 (H-0003)
 
 An external review found that H-0003's clause (c) rests on one row: token 0x8fc98b871678f9749d17d968a476386f2da6f831 entered at 2026-10-27T20:00Z at 3.78e-05 in its main pool (liquidity about 16.7K USD); its 6h exit row (2026-10-28T02:30Z) came from a different pool with 0.24 USD liquidity and 1 transaction, at 0.538. Recomputed at the pin (analysis/h0003-poolswitch/; population rows removed, baseline peers unchanged): clause (c) is -2.04pp without that row and +2.31pp without all 23 pool-switch rows, against +3294.38pp as read; (a) and (b) become -13.17pp and -10.63pp without that row, and -11.57pp and -9.03pp without all 23. Counting priced exits (ok/thin) only, 16 of the 23 rows switch pool; without those 16, clause (c) is +0.79pp, (a) -12.24pp and (b) -9.69pp. The verdict stays as recorded under this protocol, because the clauses were applied as registered. But this read does NOT support the lottery shape: there is no evidence of a tradable tail, and the take-profit tail-harvest idea in step 6b is dropped. 'Never hold EMERGING to a fixed 6h' rests on clauses (a) and (b) only; the gross median is -4.65pp, so clause (a) is mostly modelled cost. Root cause: label.py prices an exit from whichever pool the collector logged. The labeler is frozen, so this is disclosed, not changed.
+
+### Read of 2026-12-07 (H-0009, Layer 3d)
+
+Pin 6620969a (data/latest.json generated_at 2026-12-07T07:00:40Z), the first collector commit at or after 07:00Z; H-0009's gates were met there in the blind run (step 7b.2). Audit: reports/2026-12-07-h0009-audit.md, commit d7caae87, TOTAL PASS. One unblinded run: reports/eval-confirm-2026-12-07-19651cd4.md and reports/2026-12-07-h0009-evaluate-stdout.txt, commit ecd7ff31. Wrapper 19651cd4eddb, evaluator 76a3c450d426, labeler 3ba1b3524df9, which matches the registered labeler. Independent recompute (step 9b.3): analysis/h0009-read/, output analysis/h0009-read/2026-12-07-recompute.md, commit 3ec45a68; it matches the report on every item. Status set by a person under steps 5 and 9, approved by the owner on 2026-12-07. The registry is unchanged.
+
+| id | read date | status | report | commit |
+|---|---|---|---|---|
+| H-0009 | 2026-12-07 | inconclusive (censoring) | reports/eval-confirm-2026-12-07-19651cd4.md | ecd7ff31 |
+
+Every verdict below is an out-of-sample check of a backtest-tuned specification (caveats 1 and 2; see the thresholds-not-blind disclosure). H-0009 uses H-0003's thresholds on fresh data.
+
+- H-0009, inconclusive (censoring). The registered inconclusive_if fired: min_eff_n is met but censoring exceeds max_censored_pct. The gone_unseen share is 71.8% against a cap of 50, so the person records inconclusive (censoring) whatever clause fired (step 5). This was stated in advance on the Board card from the blind count (0.718), before the unblinded run. eff_n 104/100, tokens 73/20. Fee known 44.3%; the verdict is the same at every assumed fee from 0% to 1.9%. Usable weeks 5 all-tier, 4 arm-own; the clauses do not use stability. Pooled -60.62pp and token-weighted -94.65pp agree in sign. The labeler matches.
+- Reporting only, not a verdict: on the survivors all three clauses would hold: (a) -62.89pp, (b) -60.62pp, (c) +265.75pp. Without all 49 pool-switch rows: -34.16 / -31.87 / +16.22. Without the 29 priced switch rows: -46.11 / -43.83 / +15.65. The step 9 survive line does not apply (not a pass). With gone_unseen rows imputed at -100%: -100.00 / -96.86 / +74.31; at a flat exit: -40.12 / -37.34 / +52.99. Gross: -27.38 / -27.19 / +1540.29. Across scored EMERGING rows, the median modelled $500 impact is +11.66pp (median liquidity $21,195), against +0.54pp for their baseline peers, so much of the net level is modelled cost.
+- Both rows above +900% net are pool switches whose entry pool held under $35 of liquidity and whose exit pool held $77k to $262k: the HS-131 dust-pool mechanism, not checked on chain.
+- Collection window: 2026-11-10 12:30Z to 2026-12-07 07:00Z. That is one market episode (the owner, 2026-12-07); another regime may differ.
+- Limits: the independent recompute shares the evaluator's row preparation (prepare_labels, label.outcome), so a fault there would be shared. It compared the pool-switch counts, not the rows themselves.
+
+Decision map (step 6b), H-0003's Inconclusive row: no change. H-0003's recorded pass and its 2026-11-10 correction stand as they are, and "never hold EMERGING to a fixed 6h" stands as it did after that correction.
+
+Replication (step 9): the owner closed H-0009 as read on 2026-12-07. The H-0003 pattern stays out of Layer 4 and is not retired. Any retry is a new hypothesis with its own watermark, counted in the tally, never a re-read of this one. Under step 7b.6, the current-data ban tied to H-0009 ends with this read.
