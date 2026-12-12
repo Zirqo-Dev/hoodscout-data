@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-12T13:47:07.204437+00:00",
+  "generated_at": "2026-12-12T14:03:17.953259+00:00",
   "anchor_utc": "2026-09-05T00:00:00+00:00",
   "alerts": [
-    "AMC premium +37.5% vs anchor $2.68 (now $3.69)"
+    "AMC premium +37.6% vs anchor $2.68 (now $3.69)"
   ],
   "measured": 5,
   "failed": [],
@@ -10,46 +10,46 @@
     {
       "symbol": "HIMS",
       "ca": "0xccee82fe024c36fa15e1005ede3e9e4787e23d09",
-      "price_usd": 12.843712,
+      "price_usd": 13.099646,
       "supply": 114059.505,
-      "float_usd": 1464947.48,
-      "reserve_locked": 606994.36,
-      "reserve_reference": 677616.93,
+      "float_usd": 1494139.17,
+      "reserve_locked": 612522.99,
+      "reserve_reference": 683917.45,
       "reserve_cross": 0.0,
-      "locked_units_est": 23630.0,
-      "locked_pct_est": 20.72,
-      "free_float_units": 90429.5,
+      "locked_units_est": 23379.4,
+      "locked_pct_est": 20.5,
+      "free_float_units": 90680.1,
       "pool_count": 20,
       "pools_capped": true,
       "top_pools": [
         {
           "name": "BONER / HIMS",
           "cat": "locked",
-          "reserve": 465377.12,
+          "reserve": 470657.9,
           "pool": "0x9c89b04303dfa76f3f6fb02c2b77be0e8a00ab8fa00d507119acd54ab3e8640d"
         },
         {
           "name": "HIMS / WETH 1%",
           "cat": "reference",
-          "reserve": 446678.92,
+          "reserve": 454760.17,
           "pool": "0xd10e6245961d697d975963682ece9979e9917fbc"
         },
         {
           "name": "HIMS / USDG 0.9%",
           "cat": "reference",
-          "reserve": 129749.88,
+          "reserve": 129626.17,
           "pool": "0x68d4f28f1432e0ad714658853edb2e6b0b1ac4060355ff3d169fea656b1d1c52"
         },
         {
           "name": "HIMS / USDG 0.3%",
           "cat": "reference",
-          "reserve": 94935.14,
+          "reserve": 93281.1,
           "pool": "0xc8c90d3a1c1a24967e773ac2ad0d456ba3e31f64"
         },
         {
           "name": "HIMS / SPY 0.05%",
           "cat": "locked",
-          "reserve": 50110.01,
+          "reserve": 50294.33,
           "pool": "0x67983c0d78cea3a8b4a5cc283feeeefd278a8ae5c6504b983b0c72bde13d1c0c"
         },
         {
@@ -59,231 +59,231 @@
           "pool": "0x693a3a12628e2a7e5b9e8c29681377f6a3f8aba453dbd7fcb28d9c8b5ed80402"
         }
       ],
-      "ts": "2026-12-12T13:47:07.204437+00:00",
+      "ts": "2026-12-12T14:03:17.953259+00:00",
       "anchor_price": 27.73787,
-      "premium_pct": -53.7,
+      "premium_pct": -52.77,
       "supply_chg_6h_pct": 0.0
     },
     {
       "symbol": "AMC",
       "ca": "0x05a3d1cd21d0c88145e82600e62e7e496e0f222b",
-      "price_usd": 3.689441,
+      "price_usd": 3.691957,
       "supply": 474728.656,
-      "float_usd": 1751483.23,
-      "reserve_locked": 1181395.89,
-      "reserve_reference": 303094.83,
+      "float_usd": 1752677.65,
+      "reserve_locked": 1180594.72,
+      "reserve_reference": 302765.48,
       "reserve_cross": 0.0,
-      "locked_units_est": 160105.0,
-      "locked_pct_est": 33.73,
-      "free_float_units": 314623.6,
+      "locked_units_est": 159887.4,
+      "locked_pct_est": 33.68,
+      "free_float_units": 314841.3,
       "pool_count": 20,
       "pools_capped": true,
       "top_pools": [
         {
           "name": "MEME / amc",
           "cat": "locked",
-          "reserve": 947847.94,
+          "reserve": 946944.25,
           "pool": "0x27ccf0a6d1ee74840220715bcca7d3b01e0d33aa30d0259b47ae1585b3f4c071"
         },
         {
           "name": "amc / USDG 0.1%",
           "cat": "reference",
-          "reserve": 165859.6,
+          "reserve": 165288.65,
           "pool": "0x7499938c352d5b5b8f0c648722aca5ee964ef9b85c3a3041f1ec379726291d9d"
         },
         {
           "name": "amc / USDG 0.3%",
           "cat": "reference",
-          "reserve": 80085.29,
+          "reserve": 80207.72,
           "pool": "0xaa34fea710a1a737840329051d81d3b0b7c564d5"
         },
         {
           "name": "AMC / amc",
           "cat": "locked",
-          "reserve": 45428.34,
+          "reserve": 45262.82,
           "pool": "0x0fbd4be474e818682b8586522600b6113204a75dedd60d89376e0fb7bcaa5adf"
         },
         {
           "name": "adum / amc",
           "cat": "locked",
-          "reserve": 31807.46,
+          "reserve": 31853.04,
           "pool": "0x862e2036b0bef113cb46bddc6902d1347e88ffa7c873c3df8498c244dbfaf384"
         },
         {
           "name": "APES / amc",
           "cat": "locked",
-          "reserve": 31749.14,
+          "reserve": 31794.64,
           "pool": "0x32c17b450e41aa37d7d49914609ff86a8114dae9d34e2f301ae5196174f8fde6"
         }
       ],
-      "ts": "2026-12-12T13:47:07.204437+00:00",
+      "ts": "2026-12-12T14:03:17.953259+00:00",
       "anchor_price": 2.683169,
-      "premium_pct": 37.5,
+      "premium_pct": 37.6,
       "supply_chg_6h_pct": 0.0
     },
     {
       "symbol": "NVDA",
       "ca": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
-      "price_usd": 127.854081,
+      "price_usd": 127.646115,
       "supply": 146331.305,
-      "float_usd": 18709054.58,
-      "reserve_locked": 1921620.77,
-      "reserve_reference": 5803972.18,
+      "float_usd": 18678622.61,
+      "reserve_locked": 1904121.02,
+      "reserve_reference": 5803911.24,
       "reserve_cross": 0.0,
-      "locked_units_est": 7514.9,
-      "locked_pct_est": 5.14,
-      "free_float_units": 138816.4,
+      "locked_units_est": 7458.6,
+      "locked_pct_est": 5.1,
+      "free_float_units": 138872.7,
       "pool_count": 20,
       "pools_capped": true,
       "top_pools": [
         {
           "name": "NVDA / USDG 0.05%",
           "cat": "reference",
-          "reserve": 1558116.88,
+          "reserve": 1557337.69,
           "pool": "0xd4eb21209c4d6093f80b5b84f5c45cc093ea14a3"
         },
         {
           "name": "NVDA / WETH 0.05%",
           "cat": "reference",
-          "reserve": 1438123.32,
+          "reserve": 1436879.61,
           "pool": "0x62ab521f71431f78ac374cdbadc6cda3c8916b6c"
         },
         {
           "name": "AI / NVDA",
           "cat": "locked",
-          "reserve": 1046123.9,
+          "reserve": 1047623.06,
           "pool": "0xcbdfea90430a30ee4469c9902e120a77e7c7e4711d5643671c1d1957f2f1ce27"
         },
         {
           "name": "NVDA / WETH 0.3%",
           "cat": "reference",
-          "reserve": 786320.94,
+          "reserve": 787039.26,
           "pool": "0xc0be1cb0f674d9737c72b2a63fc542361185b807"
         },
         {
           "name": "NVDA / USDG",
           "cat": "reference",
-          "reserve": 744049.17,
+          "reserve": 743249.23,
           "pool": "0xbc6426cdbce142dfbff33303dc0923509f61eedc"
         },
         {
           "name": "SPY / NVDA 0.025%",
           "cat": "locked",
-          "reserve": 453153.92,
+          "reserve": 433658.4,
           "pool": "0xda14bf8a87711e1f30dbe620f2df3fdf371f7503f1a72202d15631f657651ec0"
         }
       ],
-      "ts": "2026-12-12T13:47:07.204437+00:00",
+      "ts": "2026-12-12T14:03:17.953259+00:00",
       "supply_chg_6h_pct": 0.0
     },
     {
       "symbol": "MSTR",
       "ca": "0xec262a75e413fafd0df80480274532c79d42da09",
-      "price_usd": 62.799578,
+      "price_usd": 62.602613,
       "supply": 104582.072,
-      "float_usd": 6567709.96,
-      "reserve_locked": 1436970.8,
-      "reserve_reference": 2059046.5,
+      "float_usd": 6547110.95,
+      "reserve_locked": 1439782.67,
+      "reserve_reference": 2030013.8,
       "reserve_cross": 0.0,
-      "locked_units_est": 11440.9,
-      "locked_pct_est": 10.94,
-      "free_float_units": 93141.1,
+      "locked_units_est": 11499.4,
+      "locked_pct_est": 11.0,
+      "free_float_units": 93082.7,
       "pool_count": 20,
       "pools_capped": true,
       "top_pools": [
         {
           "name": "MSTR / USDG 0.25%",
           "cat": "reference",
-          "reserve": 896340.49,
+          "reserve": 893706.33,
           "pool": "0x319bac87e616a89e241c10aeb8afd4892a852cdd8b373cd9765ecddc40b87cfe"
         },
         {
           "name": "MSTR / WETH 1%",
           "cat": "reference",
-          "reserve": 530423.26,
+          "reserve": 531183.39,
           "pool": "0x70504a6fafdbfb75fe971faa4dd716e79ac5624c"
         },
         {
           "name": "cbBTC / MSTR 0.3%",
           "cat": "locked",
-          "reserve": 494687.55,
+          "reserve": 495024.88,
           "pool": "0x6f8dc7122b56017c46892f91d38d871acf787f9b"
         },
         {
           "name": "MSTR / WETH 0.25%",
           "cat": "reference",
-          "reserve": 422402.92,
+          "reserve": 423008.25,
           "pool": "0x1dae69f15c48eef452c79360cc8df58f5d5c3c1e6324ff8777d58c1feb053cdc"
         },
         {
           "name": "cbBTC / MSTR 0.19%",
           "cat": "locked",
-          "reserve": 311768.02,
+          "reserve": 312214.81,
           "pool": "0x66ac668da04877b4795c4905c4538efc3a2a12f49553252facada59868a7a03a"
         },
         {
           "name": "STRATEGY / MSTR",
           "cat": "locked",
-          "reserve": 266501.71,
+          "reserve": 266569.01,
           "pool": "0xa6975f4720a95aa9cdfa9b010a065b0e941534c93f9fa708104c08f0ac029ca0"
         }
       ],
-      "ts": "2026-12-12T13:47:07.204437+00:00",
+      "ts": "2026-12-12T14:03:17.953259+00:00",
       "supply_chg_6h_pct": 0.0
     },
     {
       "symbol": "GME",
       "ca": "0x1b0e319c6a659f002271b69db8a7df2f911c153e",
-      "price_usd": 20.695552,
+      "price_usd": 21.072254,
       "supply": 98088.012,
-      "float_usd": 2029985.59,
-      "reserve_locked": 362788.7,
-      "reserve_reference": 238690.98,
+      "float_usd": 2066935.48,
+      "reserve_locked": 362808.31,
+      "reserve_reference": 238769.37,
       "reserve_cross": 0.0,
-      "locked_units_est": 8764.9,
-      "locked_pct_est": 8.94,
-      "free_float_units": 89323.1,
+      "locked_units_est": 8608.7,
+      "locked_pct_est": 8.78,
+      "free_float_units": 89479.3,
       "pool_count": 20,
       "pools_capped": true,
       "top_pools": [
         {
           "name": "GME / USDG 1%",
           "cat": "reference",
-          "reserve": 181556.43,
+          "reserve": 181187.26,
           "pool": "0xe9713f453adb9245b19559790c96f470a18f2fdf"
         },
         {
           "name": "TSUKI / GME",
           "cat": "locked",
-          "reserve": 129834.87,
+          "reserve": 130020.93,
           "pool": "0xdbc5b9a6048c48abe3f95e94d0e28def8aa085ce7784d2462ae55baffc361630"
         },
         {
           "name": "GME / GME",
           "cat": "locked",
-          "reserve": 113158.44,
+          "reserve": 113320.6,
           "pool": "0x3623694d2613d7a543903b93226ed020d2fddbe00ed93ebd21aec098b10211c2"
         },
         {
           "name": "GME / GME",
           "cat": "locked",
-          "reserve": 48079.31,
+          "reserve": 48096.04,
           "pool": "0x24c65014991e23383da21f9081f99c6e4bc128bbd4075c1b7d67a7e44efa4f2e"
         },
         {
           "name": "GME / USDG 0.05%",
           "cat": "reference",
-          "reserve": 26669.58,
+          "reserve": 27132.32,
           "pool": "0xe2b46c905e12ab8e2f864e4821a4325884c1b126"
         },
         {
           "name": "VAULT / GME",
           "cat": "locked",
-          "reserve": 20033.35,
+          "reserve": 20060.55,
           "pool": "0xfa1a334d5f46f852408bb3b0505f10e05218508b30a3d8b6b8339a719bf9c323"
         }
       ],
-      "ts": "2026-12-12T13:47:07.204437+00:00",
+      "ts": "2026-12-12T14:03:17.953259+00:00",
       "supply_chg_6h_pct": 0.0
     }
   ]
