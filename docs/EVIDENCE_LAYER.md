@@ -840,6 +840,8 @@ H-0010 (registry line 10, cc5ab96f) is read by `scripts/evaluate_followup.py`, n
 
 This changes no code, no registry line, no threshold and no clause.
 
+Applied 2026-12-14: the gates were met at the first read Monday's pin, a4ed071d, and H-0010 was read that day (Results, Read of 2026-12-14).
+
 #### 10. Recording the verdict
 
 The evaluator never writes the registry. A verdict is recorded in three places:
@@ -1265,3 +1267,26 @@ Every verdict below is an out-of-sample check of a backtest-tuned specification 
 Decision map (step 6b), H-0003's Inconclusive row: no change. H-0003's recorded pass and its 2026-11-10 correction stand as they are, and "never hold EMERGING to a fixed 6h" stands as it did after that correction.
 
 Replication (step 9): the owner closed H-0009 as read on 2026-12-07. The H-0003 pattern stays out of Layer 4 and is not retired. Any retry is a new hypothesis with its own watermark, counted in the tally, never a re-read of this one. Under step 7b.6, the current-data ban tied to H-0009 ends with this read.
+
+### Read of 2026-12-14 (H-0010, Layer 3d)
+
+Pin a4ed071d (data/latest.json generated_at 2026-12-14T07:00:45Z), the first collector commit at or after 07:00Z (step 9c.1). Audit: reports/2026-12-14-h0010-audit.md, commit f96e562f; checks 1 and 2a-2c PASS, the watch sidecar counts and the blind output recorded, gates MET in the blind run (evaluable ABOVE 223/60, BELOW 636/60). One unblinded run: reports/eval-followup-2026-12-14-bc4b7503.md and reports/2026-12-14-h0010-evaluate-stdout.txt, commit d74e99f7. Evaluator bc4b7503a547; label.py 3ba1b3524df9, the registered labeler, used for load_log only. Status set by a person under the registered inconclusive_if (a) and step 5, approved by the owner on 2026-12-14. The registry is unchanged.
+
+| id | read date | status | report | commit |
+|---|---|---|---|---|
+| H-0010 | 2026-12-14 | inconclusive (censoring) | reports/eval-followup-2026-12-14-bc4b7503.md | d74e99f7 |
+
+Not fully blind: the registration's notes list what was seen before registration (registry line 10).
+
+- H-0010, inconclusive (censoring). The registered inconclusive_if (a) fired on its cap part, as the evaluator printed it: censored mature tokens ABOVE 77/300 = 0.257 and BELOW 276/912 = 0.303, both above max_censored_pct 20. This was stated in advance on the Board card from the blind counts in the committed audit, before the unblinded run. Clause (b) not met: entry row found 3495/3504 = 0.997 (floor 0.800). Gates met: evaluable ABOVE 223/60, BELOW 636/60.
+- Reporting only, not a verdict: DEAD_72H ABOVE 168/223 = 75.3%, BELOW 198/636 = 31.1%, gap +44.2pp, the opposite sign to the hypothesis; 95% interval (Newcombe hybrid score) +37.1pp to +50.5pp. Floor 25,000 USD: gap +42.4pp; floor 100,000 USD: gap +32.5pp. Deaths by clause (first dead pair): ABOVE L only 134, P only 3, both 27, mixed 4; BELOW L only 174, P only 13, both 10, mixed 1. DEAD_72H tokens whose first dead pair is more than 3.5 h apart: ABOVE 80, BELOW 103. Kept by main pool id length: ABOVE 66 chars 256, 42 chars 57; BELOW 66 chars 772, 42 chars 272.
+- Not examined at the read: most deaths are L only (ABOVE 134 of 168, BELOW 174 of 198): the liquidity clause fired without the price clause. That fits a real liquidity pull (removing liquidity does not move the price) and also a measurement effect: entry liq is summed over the token's pools while the (L) bar checks the frozen main pool's reserve only (as registered; the report says so), and the migration guard needs a data/log row within 1 h of the point. This read does not tell them apart, so the gap is not evidence that a liquidity floor fails as a rug filter. First dead pairs more than 3.5 h apart (ABOVE 80 of 168, BELOW 103 of 198) are consistent with watch coverage loss.
+- Disclosures (step 9c item 6), in addition to the two the report prints itself (the 9c41e182 watch change with the 2026-11-13 to 2026-11-16 429s, and entry liquidity 0 meaning unknown, HS-102):
+  1. Follow-up watch after 9c41e182 (HS-95): from about 2026-11-16 the watch runs still stopped early at the second 429, and many pools a run were not returned and carried to the next run. At the pin (audit 2d): 221 runs since 9c41e182, all 221 stopped early, pools_not_returned 0 to 928 per run. Fewer known points can raise the censored share. Candle backfills stalled too; H-0010 does not read candles.
+  2. Main pool (HS-131): entry liquidity is the data/log liq, a sum over the pools collect.py has seen. When a token's real pool falls off GeckoTerminal's lists, a dust pool can become its main pool, which can put a token in the wrong arm.
+  3. The read covers only tokens with a measured entry liquidity: bad_liq drops 2138, of which 2127 had a 66-character main pool id (HS-102).
+- Collection window: 2026-10-28 17:30Z (the evaluator's START, strict) to 2026-12-14 06:05Z (the report's last watch run). That is one market episode (the owner, 2026-12-07); another regime may differ.
+
+Decision map: H-0010 has no step 6b row. Inconclusive means change nothing: the 50k liquidity floor is neither adopted nor ruled out as a rug filter.
+
+Replication (step 9): not reached. Any retry with a design that handles censoring and the main-pool mismatch is a new hypothesis with its own watermark, counted in the tally, never a re-read of this one.
