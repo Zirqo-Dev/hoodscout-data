@@ -1,0 +1,13 @@
+evaluator bc4b7503a547  log 784955 rows  watch rows 102920  watch sidecars 413
+  H-0010  inconclusive  gap +44.2pp  ((a) more than 20% of an arm's mature tokens are censored)
+          ABOVE DEAD_72H 168/223 = 75.3%
+          BELOW DEAD_72H 198/636 = 31.1%
+
+report -> reports/eval-followup-2026-12-14-bc4b7503.md
+---
+command: python scripts/evaluate_followup.py --unblind --report
+worktree: fresh full clone, detached at pin a4ed071d7ca8665323de0665d7dd97913cf44714
+started: 2026-12-14T22:17:22Z
+finished: 2026-12-14T22:17:39Z
+exit code: 0
+stderr: empty
