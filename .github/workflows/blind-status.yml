@@ -3,14 +3,15 @@ name: blind-status
 # scripts/blind_status.py. That script runs the three evaluators in their
 # default blind mode and nothing else; see its docstring for the tripwire.
 #
-# The schedule is early on purpose: GitHub's cron fires run 2.5 to 6 hours
-# late, so Mon 03:20Z usually lands Monday morning UTC. A missed fire costs
-# one week of a status file, nothing more, so this one stays on GitHub's
-# scheduler rather than cron-job.org.
+# The schedule is Sun 18:20Z so GitHub's late fires (8 to 16.2 h seen) still
+# land before the Mon 13:45Z brief; an on-time fire is 19.4 h old at the
+# brief, inside its 24 h freshness window. A missed fire costs one week of a
+# status file, nothing more, so this one stays on GitHub's scheduler rather
+# than cron-job.org.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "20 3 * * 1"
+    - cron: "20 18 * * 0"
 
 # It commits one file. No secrets anywhere in this file.
 permissions:

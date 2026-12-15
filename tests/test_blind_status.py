@@ -155,7 +155,7 @@ def test_workflow_runs_only_the_status_script():
     assert "pip" not in text and "secrets." not in text
     assert "permissions:\n  contents: write\n" in text
     assert "cancel-in-progress: false" in text
-    assert 'cron: "20 3 * * 1"' in text
+    assert 'cron: "20 18 * * 0"' in text
     assert "git add status/blind_latest.txt\n" in text
     assert len(re.findall(r"git add", text)) == 1
     assert "noreply.github.com" in text
