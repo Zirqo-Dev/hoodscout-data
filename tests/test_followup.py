@@ -183,21 +183,23 @@ def test_single_429_retry_then_success(monkeypatch):
         return a
     c = FakeClient(respond)
     assert c.get("/x") == {"ok": 1}
-    assert c.calls == 2 and c.http_429 == 1 and F.RETRY_429_WAIT in sleeps
+    assert c.calls == 2 and c.http_429 == 1 and sleeps == [F.RETRY_429_WAITS[0], F.SLEEP_BETWEEN]
 
 
-def test_second_429_stops_the_run(monkeypatch):
-    monkeypatch.setattr(F.time, "sleep", lambda s: None)
+def test_fourth_429_stops_the_run(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(F.time, "sleep", sleeps.append)
 
     def respond(p):
         raise http(429)
     c = FakeClient(respond)
     with pytest.raises(F.Stop):
         c.get("/x")
-    assert c.calls == 2 and c.http_429 == 2
+    assert c.calls == 4 and c.http_429 == 4 and c.stop_reason == "http_429"
+    assert [s for s in sleeps if s != F.SLEEP_BETWEEN] == [30, 60, 120]
     with pytest.raises(F.Stop):
         c.get("/y")
-    assert c.calls == 2
+    assert c.calls == 4
 
 
 def test_spacing_between_calls(monkeypatch):
@@ -227,7 +229,7 @@ def test_watch_first_then_backfill_with_what_is_left(env):
     assert sum("/ohlcv/" in p for p in c.paths) == 2
     meta = json.loads(meta_files(out)[0].read_text())
     assert meta["backfills_done"] == 2 and meta["backfills_pending"] == 8
-    assert meta["stopped_early"] is True
+    assert meta["stopped_early"] is True and meta["stop_reason"] == "call_cap"
 
 
 # ------------------------------------------------------------------ backfill
@@ -245,22 +247,22 @@ def test_backfill_due_only_after_window_plus_one_hour(env):
     assert F.due_backfills(e, NOW) == e
 
 
-def test_backfill_oldest_first_capped_at_eight(env):
+def test_backfill_oldest_first_capped_at_forty(env):
     hist, out = env
-    F.save_enrolled(enrolled_due(12))
+    F.save_enrolled(enrolled_due(44))
     c = FakeClient(multi_ok)
     F.run(now=NOW, client=c)
     ohlcv = [p for p in c.paths if "/ohlcv/" in p]
-    assert len(ohlcv) == 8
+    assert len(ohlcv) == 40
     # oldest first_seen = largest i
-    assert [p.split("/pools/")[1].split("/")[0] for p in ohlcv] == [pool(i) for i in range(11, 3, -1)]
-    first = NOW - timedelta(days=8, hours=11)
+    assert [p.split("/pools/")[1].split("/")[0] for p in ohlcv] == [pool(i) for i in range(43, 3, -1)]
+    first = NOW - timedelta(days=8, hours=43)
     before = int((first + timedelta(days=7, hours=1)).timestamp())
     assert ohlcv[0].endswith(f"/ohlcv/hour?limit=200&before_timestamp={before}")
-    saved = json.loads((out / "candles" / f"{pool(11)}.json").read_text())
-    assert saved["ohlcv_list"] == [[1, 2, 3, 4, 5, 6]] and saved["ca"] == ca(11)
+    saved = json.loads((out / "candles" / f"{pool(43)}.json").read_text())
+    assert saved["ohlcv_list"] == [[1, 2, 3, 4, 5, 6]] and saved["ca"] == ca(43)
     meta = json.loads(meta_files(out)[0].read_text())
-    assert (meta["backfills_done"], meta["backfills_pending"]) == (8, 4)
+    assert (meta["backfills_done"], meta["backfills_pending"]) == (40, 4)
 
 
 def test_failed_backfill_retried_next_run_not_in_loop(env):
@@ -397,13 +399,15 @@ def test_437_pools_make_15_calls_of_at_most_30(env):
     assert F.plan(now=NOW)["planned_calls"] == 15
 
 
-def test_spacing_is_eight_seconds(monkeypatch):
+def test_spacing_is_twelve_seconds(monkeypatch):
     sleeps = []
     monkeypatch.setattr(F.time, "sleep", sleeps.append)
     c = FakeClient(lambda p: {})
     c.get("/a"); c.get("/b")
-    assert F.SLEEP_BETWEEN == 8 and sleeps == [8]
-    assert F.MAX_CALLS == 30 and F.MAX_BACKFILLS == 8 and F.RETRY_429_WAIT == 30
+    assert F.SLEEP_BETWEEN == 12 and sleeps == [12]
+    assert F.MAX_CALLS == 90 and F.WATCH_CALLS == 50 and F.MAX_BACKFILLS == 40
+    assert F.RETRY_429_WAITS == (30, 60, 120)
+    assert F.HTTP_TIMEOUT == 30 and F.TIME_BUDGET == 1440 and F.LAST_CALL_START == 1410
 
 
 def test_previous_not_returned_pools_come_first(env):
@@ -433,11 +437,11 @@ def test_missing_or_corrupt_previous_sidecar_falls_back(env, raw):
     assert meta["carried_over"] == 0 and meta["crashed"] is None
 
 
-def test_second_429_still_stops_the_watch(env):
+def test_fourth_429_still_stops_the_watch(env):
     hist, out = env
     write_history(hist, {i: (NOW - timedelta(days=1), 4) for i in range(90)})
     write_prev_meta(out, NOW - timedelta(hours=3), [pool(89)])
-    answers = iter([None, http(429), http(429)])
+    answers = iter([None] + [http(429)] * 4)
 
     def respond(p):
         a = next(answers)
@@ -447,12 +451,13 @@ def test_second_429_still_stops_the_watch(env):
     c = FakeClient(respond)
     F.run(now=NOW, client=c)
     meta = json.loads(meta_files(out)[-1].read_text())
-    assert c.calls == 3 and meta["http_429"] == 2 and meta["stopped_early"] is True
+    assert c.calls == 5 and meta["http_429"] == 4 and meta["stopped_early"] is True
+    assert meta["stop_reason"] == "http_429"
     assert meta["pools_returned"] == 30 and multi_pools(c)[0][0] == pool(89)
     assert len(meta["pools_not_returned"]) == 60
 
 
-def test_backfills_get_the_leftover_calls(env):
+def test_backfills_get_forty_calls_whatever_the_watch_left(env):
     hist, out = env
     tokens = {i: (NOW - timedelta(days=1), 4) for i in range(437)}
     write_history(hist, tokens)
@@ -465,9 +470,220 @@ def test_backfills_get_the_leftover_calls(env):
     c = FakeClient(multi_ok)
     F.run(now=NOW, client=c)
     assert sum("/multi/" in p for p in c.paths) == 15
-    assert sum("/ohlcv/" in p for p in c.paths) == 8          # min(31, 8, 30 - 15)
+    assert sum("/ohlcv/" in p for p in c.paths) == 31         # all due, <= 40
     meta = json.loads(meta_files(out)[-1].read_text())
-    assert meta["backfills_done"] == 8 and meta["backfills_pending"] == 23
-    c2 = FakeClient(multi_ok, max_calls=19)                  # 15 watch + 4 left
+    assert meta["backfills_done"] == 31 and meta["backfills_pending"] == 0
+    # 35 watch calls of budget unused: backfills still get at most 40.
+    enrolled = json.loads((out / "enrolled.json").read_text())
+    enrolled += [{"ca": ca(2000 + i), "main_pool": pool(2000 + i),
+                  "first_seen": (NOW - timedelta(days=8, hours=i)).isoformat(),
+                  "enrolled_at": "earlier"} for i in range(60)]
+    F.save_enrolled(enrolled)
+    c2 = FakeClient(multi_ok)
     F.run(now=NOW + timedelta(hours=3), client=c2)
-    assert sum("/ohlcv/" in p for p in c2.paths) == 4
+    assert sum("/ohlcv/" in p for p in c2.paths) == 40
+
+
+# ------------------------------------------------------------------ v2 budget (HS-95)
+
+class FakeClock:
+    """Monotonic clock that time.sleep and slow calls advance."""
+
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def enroll_active(hist, n):
+    write_history(hist, {i: (NOW - timedelta(days=1), 4) for i in range(n)})
+
+
+def add_due(out, n, base=100000):
+    enrolled = json.loads((out / "enrolled.json").read_text()) \
+        if (out / "enrolled.json").exists() else []
+    enrolled += [{"ca": ca(base + i), "main_pool": pool(base + i),
+                  "first_seen": (NOW - timedelta(days=8, minutes=i)).isoformat(),
+                  "enrolled_at": "earlier"} for i in range(n)]
+    F.save_enrolled(enrolled)
+
+
+def last_meta(out):
+    return json.loads(meta_files(out)[-1].read_text())
+
+
+def test_backoff_30_60_120_then_stop_on_fourth_429(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(F.time, "sleep", sleeps.append)
+    answers = iter([{"a": 1}, http(429), http(429), http(429), {"b": 2},
+                    http(429)])
+
+    def respond(p):
+        a = next(answers)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    c = FakeClient(respond)
+    assert c.get("/1") == {"a": 1}
+    assert c.get("/2") == {"b": 2}                 # same request, retried 3 times
+    assert c.paths[1:5] == ["/2"] * 4
+    assert sleeps == [12, 30, 12, 60, 12, 120, 12]
+    with pytest.raises(F.Stop):
+        c.get("/3")
+    assert c.calls == 6 and c.http_429 == 4 and c.stop_reason == "http_429"
+
+
+def test_2000_pools_watch_capped_at_50_then_backfills_run(env):
+    hist, out = env
+    enroll_active(hist, 2000)
+    F.enroll(enrolled := [], F.scan_history(str(hist)), NOW)
+    F.save_enrolled(enrolled)
+    add_due(out, 45)
+    assert F.plan(now=NOW)["planned_calls"] == 90          # 50 watch + 40 backfill
+    c = FakeClient(multi_ok)
+    assert F.run(now=NOW, client=c) == 0
+    assert sum("/multi/" in p for p in c.paths) == 50
+    assert sum("/ohlcv/" in p for p in c.paths) == 40
+    m = last_meta(out)
+    assert (m["watch_calls_planned"], m["watch_calls_made"], m["backfill_calls_made"]) == (50, 50, 40)
+    assert m["calls"] == 90 and m["pools_returned"] == 1500
+    assert len(m["pools_not_returned"]) == 500
+    assert m["stop_reason"] == "watch_budget" and m["stopped_early"] is True
+    assert m["backfills_pending"] == 5
+
+
+def test_fourth_429_during_watch_means_zero_backfill_calls(env):
+    hist, out = env
+    enroll_active(hist, 300)
+    F.enroll(enrolled := [], F.scan_history(str(hist)), NOW)
+    F.save_enrolled(enrolled)
+    add_due(out, 10)
+    answers = iter([None, None] + [http(429)] * 4)
+
+    def respond(p):
+        a = next(answers, None)
+        if isinstance(a, Exception):
+            raise a
+        return multi_ok(p)
+    c = FakeClient(respond)
+    F.run(now=NOW, client=c)
+    assert not any("/ohlcv/" in p for p in c.paths)
+    m = last_meta(out)
+    assert m["stop_reason"] == "http_429" and m["backfill_calls_made"] == 0
+    assert m["watch_calls_made"] == 6 and m["http_429"] == 4
+
+
+def test_time_budget_stops_new_calls(env, monkeypatch):
+    hist, out = env
+    enroll_active(hist, 600)                      # 20 watch calls
+    F.enroll(enrolled := [], F.scan_history(str(hist)), NOW)
+    F.save_enrolled(enrolled)
+    add_due(out, 40)
+    clock = FakeClock()
+    monkeypatch.setattr(F.time, "sleep", clock.sleep)
+    starts = []
+
+    def respond(p):
+        starts.append(clock() - c.t0)
+        clock.sleep(20)                            # slow but successful call
+        return multi_ok(p)
+    c = FakeClient(respond, clock=clock)
+    F.run(now=NOW, client=c)
+    m = last_meta(out)
+    assert m["stop_reason"] == "time_budget" and m["stopped_early"] is True
+    assert max(starts) <= F.LAST_CALL_START
+    assert max(starts) + 12 + 20 > F.LAST_CALL_START   # stopped by time, not by count
+    assert m["calls"] < 60 and m["backfill_calls_made"] > 0
+
+
+def test_headroom_against_job_timeout():
+    yml = (Path(F.ROOT) / ".github" / "workflows" / "followup.yml").read_text()
+    minutes = [int(l.split(":")[1]) for l in yml.splitlines()
+               if l.strip().startswith("timeout-minutes:")]
+    assert minutes == [30]
+    assert F.TIME_BUDGET + 300 < minutes[0] * 60
+    assert F.LAST_CALL_START + F.HTTP_TIMEOUT == F.TIME_BUDGET
+
+
+def test_time_budget_not_call_arithmetic_bounds_all_timeouts(env, monkeypatch):
+    hist, out = env
+    enroll_active(hist, 2000)
+    F.enroll(enrolled := [], F.scan_history(str(hist)), NOW)
+    F.save_enrolled(enrolled)
+    add_due(out, 40)
+    clock = FakeClock()
+    monkeypatch.setattr(F.time, "sleep", clock.sleep)
+
+    def respond(p):
+        clock.sleep(F.HTTP_TIMEOUT)
+        raise TimeoutError("timed out")
+    c = FakeClient(respond, clock=clock)
+    assert F.run(now=NOW, client=c) == 0
+    by_count = F.MAX_CALLS * F.HTTP_TIMEOUT + (F.MAX_CALLS - 1) * F.SLEEP_BETWEEN
+    assert by_count > F.TIME_BUDGET                # call arithmetic alone would overrun
+    m = last_meta(out)
+    assert m["stop_reason"] == "time_budget" and m["calls"] < F.MAX_CALLS
+    assert clock() - c.t0 <= F.TIME_BUDGET
+    assert m["errors"] == m["calls"]
+
+
+def test_backfill_limit_with_pending_is_not_a_stop(env):
+    hist, out = env
+    enroll_active(hist, 100)                      # 4 watch calls, inside 50
+    F.enroll(enrolled := [], F.scan_history(str(hist)), NOW)
+    F.save_enrolled(enrolled)
+    add_due(out, 55)
+    c = FakeClient(multi_ok)
+    F.run(now=NOW, client=c)
+    m = last_meta(out)
+    assert m["watch_calls_made"] == 4 and m["backfill_calls_made"] == 40
+    assert m["stopped_early"] is False and m["stop_reason"] is None
+    assert m["backfills_pending"] == 15
+
+
+OLD_META_KEYS = ["run_ts", "enrolled_total", "active_in_window", "newly_enrolled",
+                 "calls", "http_429", "errors", "pools_requested", "pools_returned",
+                 "pools_not_returned", "carried_over", "backfills_done",
+                 "backfills_failed", "backfills_pending", "stopped_early",
+                 "crashed", "runtime_s"]
+NEW_META_KEYS = ["watch_calls_planned", "watch_calls_made", "backfill_calls_made",
+                 "stop_reason"]
+
+
+def test_every_existing_meta_key_still_present(env):
+    hist, out = env
+    enroll_active(hist, 5)
+    F.run(now=NOW, client=FakeClient(multi_ok))
+    m = last_meta(out)
+    assert list(m) == OLD_META_KEYS + NEW_META_KEYS
+    assert m["run_ts"] == NOW.isoformat()
+
+
+@pytest.mark.parametrize("backfill_429", [False, True])
+def test_full_watch_then_forty_backfills_keeps_watch_budget(env, backfill_429):
+    """50 watch + 40 backfill calls end exactly on the 90 cap: the reason is
+    the watch budget, never call_cap. With a 429 inside the backfill, the
+    retry uses one of the 40 calls and the next attempt meets the limit at 90."""
+    hist, out = env
+    enroll_active(hist, 2000)
+    F.enroll(enrolled := [], F.scan_history(str(hist)), NOW)
+    F.save_enrolled(enrolled)
+    add_due(out, 60)
+    hit = []
+
+    def respond(p):
+        if backfill_429 and "/ohlcv/" in p and not hit:
+            hit.append(p)
+            raise http(429)
+        return multi_ok(p)
+    c = FakeClient(respond)
+    F.run(now=NOW, client=c)
+    m = last_meta(out)
+    assert (m["watch_calls_made"], m["backfill_calls_made"], m["calls"]) == (50, 40, 90)
+    assert m["stop_reason"] == "watch_budget" and m["stopped_early"] is True
+    assert m["backfills_pending"] > 0 and not c.halted
+    assert m["backfills_done"] == (39 if backfill_429 else 40)

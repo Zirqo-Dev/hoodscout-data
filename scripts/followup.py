@@ -15,12 +15,17 @@ Each run:
             run's sidecar lists as not returned go first (sorted), then the
             rest (sorted).
   BACKFILL  enrolled tokens past first_seen + 7 d + 1 h with no candle file:
-            hourly OHLCV up to that point, oldest first, at most 8 per run.
+            hourly OHLCV up to that point, oldest first, at most 40 per run.
 
-Rate: 8 s between calls, 30 calls per run including the retry. The first 429
-of a run waits 30 s and is retried once; any further 429 stops calling for
-the rest of the run. Errors are counted and the run moves on; a failed
-backfill is simply still due next run.
+Rate (v2, HS-95 pace + budget): 12 s between calls; every call counts,
+429 retries included. The 1st, 2nd and 3rd 429 of a run wait 30, 60 and
+120 s and retry the same request; the 4th stops all calls for the rest of
+the run. The watch may use at most 50 calls; backfills then get up to 40,
+also when the watch ended on its own budget. Hard cap 90 calls per run.
+Time budget: no call starts more than 1,410 s after the run started, so
+with the 30 s HTTP timeout none runs past 1,440 s and the run always writes
+its files well inside the 30-min job timeout. Errors are counted and the run
+moves on; a failed backfill is simply still due next run.
 
 The GeckoTerminal base URL and headers are copied from scripts/collect.py,
 which is deliberately not imported.
@@ -43,14 +48,21 @@ MIN_SNAPSHOTS = 4                  # decided by the owner 2026-10-23
 WINDOW = timedelta(days=7)
 BACKFILL_DELAY = timedelta(hours=1)
 BATCH = 30
-MAX_BACKFILLS = 8
-MAX_CALLS = 30
-SLEEP_BETWEEN = 8
-RETRY_429_WAIT = 30
+WATCH_CALLS = 50                   # watch budget, retries included
+MAX_BACKFILLS = 40                 # backfills per run, and their call budget
+MAX_CALLS = 90                     # hard cap per run, retries included
+SLEEP_BETWEEN = 12
+RETRY_429_WAITS = (30, 60, 120)    # after the 1st, 2nd, 3rd 429; the 4th stops
+# urllib's timeout applies per socket operation, so a trickling response can
+# outlast it; the 30-min job timeout is the backstop, and a run killed that
+# way leaves no sidecar.
+HTTP_TIMEOUT = 30
+TIME_BUDGET = 1440                 # s since run start; no call runs past it
+LAST_CALL_START = TIME_BUDGET - HTTP_TIMEOUT
 
 
 class Stop(Exception):
-    """No more calls this run (cap reached or a second 429)."""
+    """No more calls in this phase (watch budget) or this run (the rest)."""
 
 
 def parse_ts(s):
@@ -158,30 +170,74 @@ def batches(pools, n=BATCH):
 # ------------------------------------------------------------------ network
 
 class Client:
-    """Every request goes through here: spacing, call cap, 429 rule."""
+    """Every request goes through here: spacing, budgets, 429 rule, clock.
 
-    def __init__(self, max_calls=MAX_CALLS):
+    A phase (watch, then backfill) gets its own call limit via phase(); the
+    run-wide stops (4th 429, time budget, hard cap) set halted, which ends
+    every later phase too. stop_reason: None, "watch_budget", "call_cap",
+    "http_429" or "time_budget"; a run-wide reason replaces "watch_budget"."""
+
+    def __init__(self, max_calls=MAX_CALLS, clock=time.monotonic):
         self.max_calls = max_calls
+        self.clock = clock
+        self.t0 = clock()
         self.calls = 0
         self.http_429 = 0
         self.errors = 0
-        self.retried = False
-        self.stopped = False
+        self.halted = False
+        self.stop_reason = None
+        self.limit = max_calls
+        self.limit_reason = None
+        self.backoff = 0            # 429 wait owed before the next call
+
+    def phase(self, n, reason=None):
+        """At most n more calls (never past max_calls). reason is recorded as
+        stop_reason if the phase runs out with work left; None = not a stop.
+        A phase whose n would pass max_calls is cut there, and running into
+        that cut is the hard cap: "call_cap"."""
+        want = self.calls + n
+        self.limit = min(want, self.max_calls)
+        self.limit_reason = reason if want <= self.max_calls else "call_cap"
+
+    def _halt(self, reason):
+        self.halted = True
+        self.stop_reason = reason
+        raise Stop(reason)
+
+    def _elapsed(self):
+        return self.clock() - self.t0
 
     def _open(self, path):
         req = urllib.request.Request(BASE + path, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
             return json.load(r)
 
     def get(self, path):
         """Parsed body, or None on a counted error. Raises Stop when no more
-        calls may be made this run."""
+        calls may be made in this phase or this run."""
         while True:
-            if self.stopped or self.calls >= self.max_calls:
-                self.stopped = True
-                raise Stop()
-            if self.calls:
-                time.sleep(SLEEP_BETWEEN)
+            if self.halted:
+                raise Stop(self.stop_reason)
+            # Phase limit first: a phase that ends exactly on max_calls (50 + 40
+            # = 90) keeps its own reason; "call_cap" is only for a limit cut.
+            if self.calls >= self.limit:
+                if self.limit_reason == "call_cap":
+                    self._halt("call_cap")
+                if self.limit_reason and self.stop_reason is None:
+                    self.stop_reason = self.limit_reason
+                raise Stop(self.limit_reason)
+            if self.calls >= self.max_calls:      # guard; phase() never allows it
+                self._halt("call_cap")
+            spacing = SLEEP_BETWEEN if self.calls else 0
+            if self._elapsed() + self.backoff + spacing > LAST_CALL_START:
+                self._halt("time_budget")
+            if self.backoff:
+                time.sleep(self.backoff)
+                self.backoff = 0
+            if spacing:
+                time.sleep(spacing)
+            if self._elapsed() > LAST_CALL_START:
+                self._halt("time_budget")
             self.calls += 1
             try:
                 return self._open(path)
@@ -190,11 +246,9 @@ class Client:
                     self.errors += 1
                     return None
                 self.http_429 += 1
-                if self.retried:
-                    self.stopped = True
-                    raise Stop()
-                self.retried = True
-                time.sleep(RETRY_429_WAIT)
+                if self.http_429 > len(RETRY_429_WAITS):
+                    self._halt("http_429")
+                self.backoff = RETRY_429_WAITS[self.http_429 - 1]
             except Exception:   # network, timeout, malformed JSON
                 self.errors += 1
                 return None
@@ -303,7 +357,7 @@ def plan(now=None):
     new = enroll(enrolled, scan_history(HISTORY), now)
     act = active(enrolled, now)
     due = due_backfills(enrolled, now)
-    n_watch = len(batches(sorted({e["main_pool"] for e in act})))
+    n_watch = min(len(batches(sorted({e["main_pool"] for e in act}))), WATCH_CALLS)
     n_back = min(len(due), MAX_BACKFILLS, max(0, MAX_CALLS - n_watch))
     return {"enrolled_total": len(enrolled), "newly_enrolled": len(new),
             "active_in_window": len(act), "active_pools": len({e["main_pool"] for e in act}),
@@ -321,7 +375,9 @@ def run(now=None, client=None):
             "pools_requested": 0, "pools_returned": 0, "pools_not_returned": [],
             "carried_over": 0,
             "backfills_done": 0, "backfills_failed": 0, "backfills_pending": 0,
-            "stopped_early": False, "crashed": None, "runtime_s": None}
+            "stopped_early": False, "crashed": None, "runtime_s": None,
+            "watch_calls_planned": 0, "watch_calls_made": 0,
+            "backfill_calls_made": 0, "stop_reason": None}
     code = 0
     try:
         enrolled = load_enrolled()
@@ -332,18 +388,30 @@ def run(now=None, client=None):
         meta.update(enrolled_total=len(enrolled), newly_enrolled=len(new),
                     active_in_window=len(act))
         due = due_backfills(enrolled, now)
+        meta["watch_calls_planned"] = min(
+            len(batches(sorted({e["main_pool"] for e in act}))), WATCH_CALLS)
+        start = client.calls
+        client.phase(WATCH_CALLS, "watch_budget")
         try:
             watch(client, act, iso(now), lines, meta, previous_not_returned(now))
         except Stop:
             pass
-        backfill(client, due, now, meta)
+        finally:
+            meta["watch_calls_made"] = client.calls - start
+        start = client.calls
+        client.phase(MAX_BACKFILLS)     # used up with backfills pending: not a stop
+        try:
+            backfill(client, due, now, meta)
+        finally:
+            meta["backfill_calls_made"] = client.calls - start
         meta["backfills_pending"] = len(due_backfills(enrolled, now))
     except Exception as e:
         meta["crashed"] = f"{type(e).__name__}: {e}"
         code = 1
     finally:
         meta.update(calls=client.calls, http_429=client.http_429,
-                    errors=client.errors, stopped_early=client.stopped,
+                    errors=client.errors, stop_reason=client.stop_reason,
+                    stopped_early=client.stop_reason is not None,
                     runtime_s=round(time.monotonic() - t0, 1))
         stem = write_watch(lines, meta, now)
     print(json.dumps({k: v for k, v in meta.items() if k != "pools_not_returned"}))
