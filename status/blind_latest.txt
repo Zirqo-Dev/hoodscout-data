@@ -1,92 +1,92 @@
 HS-121 clause shares against registered floors and caps (counts and fractions only)
 
 H-0007 (from scripts/evaluate_holders.py):
-  join coverage: 78006/78150 = 0.998  | floor 0.60
-  top-arm tie-break entries: second key 0, third key 0, of 23411 top-arm rows  | cap 0.25 of the top arm
+  join coverage: 87119/87313 = 0.998  | floor 0.60
+  top-arm tie-break entries: second key 0, third key 0, of 26145 top-arm rows  | cap 0.25 of the top arm
   counted snapshots per selected week: 2026-W44 56, 2026-W47 56, 2026-W49 56, 2026-W50 55  | floor 3 per week
-  arm top eff_n: 4345  | min_eff_n 300
-  arm top tokens: 214  | min_n_tokens 25
-  arm rest eff_n: 9622  | min_eff_n 300
-  arm rest tokens: 643  | min_n_tokens 25
-  gone_unseen share, both arms: 0.090  | max_censored 0.20
+  arm top eff_n: 4848  | min_eff_n 300
+  arm top tokens: 224  | min_n_tokens 25
+  arm rest eff_n: 10706  | min_eff_n 300
+  arm rest tokens: 707  | min_n_tokens 25
+  gone_unseen share, both arms: 0.091  | max_censored 0.20
   gone_unseen share, each arm: not available  | max_censored 0.20
 
 H-0009 (from scripts/evaluate_confirm.py):
-  eff_n: 127  | min_eff_n 100
-  tokens: 87  | min_n_tokens 20
-  gone_unseen share: 0.719  | max_censored 0.50
+  eff_n: 147  | min_eff_n 100
+  tokens: 105  | min_n_tokens 20
+  gone_unseen share: 0.723  | max_censored 0.50
 
 H-0010 (from scripts/evaluate_followup.py):
-  entry row found: 3502/3511 = 0.997  | floor 0.80
-  arm ABOVE: kept 314, mature 305, immature 9, evaluable 225/60  | min_eff_n 60
-  arm ABOVE censored share: 80/305 = 0.262  | max_censored 0.20
-  arm BELOW: kept 1047, mature 928, immature 119, evaluable 644/60  | min_eff_n 60
-  arm BELOW censored share: 284/928 = 0.306  | max_censored 0.20
+  entry row found: 3897/3907 = 0.997  | floor 0.80
+  arm ABOVE: kept 342, mature 318, immature 24, evaluable 235/60  | min_eff_n 60
+  arm ABOVE censored share: 83/318 = 0.261  | max_censored 0.20
+  arm BELOW: kept 1285, mature 1107, immature 178, evaluable 811/60  | min_eff_n 60
+  arm BELOW censored share: 296/1107 = 0.267  | max_censored 0.20
 
-generated: 2026-12-14T19:32:38Z
-HEAD: 5da2c2e927368861d62720e3bf0e20bc12f63a88
+generated: 2026-12-20T21:53:34Z
+HEAD: 4a29a54a526c12402c02afd1cf49352fa5071438
 
 ===== python scripts/evaluate.py --blind
 exit code: 0
 stderr: 0 lines (not shown)
 ----- stdout
-evaluator 76a3c450d426  labeler 3ba1b3524df9  log 792280 rows  pile scored
+evaluator 76a3c450d426  labeler 3ba1b3524df9  log 878811 rows  pile scored
 blind run: counts and coverage only; --unblind prints the decision outputs
-  H-0001  rows 197074  eff_n 4720/300  tokens 150/25  weeks 10/4 all-tier, 10/4 on arm rows
-          population rows 23976  gone_unseen share 0.047  fee_source=name share 0.494
-          cumulative eff_n by day, last 7 UTC days: 2026-12-08 4306, 2026-12-09 4373, 2026-12-10 4444, 2026-12-11 4518, 2026-12-12 4591, 2026-12-13 4664, 2026-12-14 4720
-  H-0002  rows 197074  eff_n 5662/150  tokens 437/25  weeks 10/4 all-tier, 10/4 on arm rows
-          population rows 78392  gone_unseen share 0.474  fee_source=name share 0.457
-          cumulative eff_n by day, last 7 UTC days: 2026-12-08 10746, 2026-12-09 10958, 2026-12-10 11149, 2026-12-11 11316, 2026-12-12 11487, 2026-12-13 11645, 2026-12-14 11752
-  H-0003  rows 197074  eff_n 277/100  tokens 160/20  weeks 10/4 all-tier, 8/4 on arm rows
-          population rows 1390  gone_unseen share 0.582  fee_source=name share 0.327
-          cumulative eff_n by day, last 7 UTC days: 2026-12-07 259, 2026-12-08 262, 2026-12-09 267, 2026-12-10 271, 2026-12-11 273, 2026-12-12 276, 2026-12-14 277
+  H-0001  rows 218781  eff_n 5138/300  tokens 157/25  weeks 10/4 all-tier, 10/4 on arm rows
+          population rows 26186  gone_unseen share 0.047  fee_source=name share 0.498
+          cumulative eff_n by day, last 7 UTC days: 2026-12-14 4739, 2026-12-15 4809, 2026-12-16 4870, 2026-12-17 4938, 2026-12-18 5010, 2026-12-19 5078, 2026-12-20 5138
+  H-0002  rows 218781  eff_n 6131/150  tokens 459/25  weeks 10/4 all-tier, 10/4 on arm rows
+          population rows 85608  gone_unseen share 0.481  fee_source=name share 0.452
+          cumulative eff_n by day, last 7 UTC days: 2026-12-14 11808, 2026-12-15 11962, 2026-12-16 12164, 2026-12-17 12380, 2026-12-18 12511, 2026-12-19 12646, 2026-12-20 12746
+  H-0003  rows 218781  eff_n 297/100  tokens 178/20  weeks 10/4 all-tier, 9/4 on arm rows
+          population rows 1524  gone_unseen share 0.597  fee_source=name share 0.342
+          cumulative eff_n by day, last 7 UTC days: 2026-12-14 278, 2026-12-15 280, 2026-12-16 281, 2026-12-17 283, 2026-12-18 289, 2026-12-19 290, 2026-12-20 297
   H-0004  rows 0
   H-0005  rows 0
   H-0006  rows 0
-  H-0007  rows 186842
+  H-0007  rows 208549
   H-0008  rows 0
-  H-0009  rows 119103
+  H-0009  rows 140810
   H-0010  rows 0
 
 ===== python scripts/evaluate_confirm.py
 exit code: 0
 stderr: 0 lines (not shown)
 ----- stdout
-evaluator 76a3c450d426  wrap 19651cd4eddb  labeler 3ba1b3524df9  log 792280 rows  pile scored
+evaluator 76a3c450d426  wrap 19651cd4eddb  labeler 3ba1b3524df9  log 878811 rows  pile scored
 confirming: H-0009 -> H-0003 since 2026-11-10T12:30:29Z
 blind run: counts and coverage only; --unblind prints the decision outputs
-  H-0009  rows 119103  eff_n 127/100  tokens 87/20  weeks 6/4 all-tier, 5/4 on arm rows
-          population rows 903  gone_unseen share 0.719  fee_source=name share 0.425
-          cumulative eff_n by day, last 7 UTC days: 2026-12-07 109, 2026-12-08 112, 2026-12-09 117, 2026-12-10 121, 2026-12-11 123, 2026-12-12 126, 2026-12-14 127
+  H-0009  rows 140810  eff_n 147/100  tokens 105/20  weeks 6/4 all-tier, 6/4 on arm rows
+          population rows 1037  gone_unseen share 0.723  fee_source=name share 0.434
+          cumulative eff_n by day, last 7 UTC days: 2026-12-14 128, 2026-12-15 130, 2026-12-16 131, 2026-12-17 133, 2026-12-18 139, 2026-12-19 140, 2026-12-20 147
 
 ===== python scripts/evaluate_holders.py
 exit code: 0
 stderr: 0 lines (not shown)
 ----- stdout
-evaluator 261bb98bb41e  labeler 3ba1b3524df9  log 792280 rows  pile scored
+evaluator 261bb98bb41e  labeler 3ba1b3524df9  log 878811 rows  pile scored
 blind run: counts and coverage only; --unblind prints the decision outputs
-  H-0007  label rows 186842  population 78150  joined 78006  join coverage 78006/78150 = 0.998
-          drops by reason: sanity 2, probe 4, balance 0, units 138  (duplicate ca rows ignored 0)
-          snapshots: counted 427, below floor 20, no sidecar 0, no completion time 0
-          arm top  rows 23411  eff_n 4345/300  tokens 214/25
-          arm rest rows 54595  eff_n 9622/300  tokens 643/25
-          top-arm rows entered on a tie-break: second key 0, third key 0, of 23411
+  H-0007  label rows 208549  population 87313  joined 87119  join coverage 87119/87313 = 0.998
+          drops by reason: sanity 5, probe 4, balance 0, units 185  (duplicate ca rows ignored 0)
+          snapshots: counted 475, below floor 21, no sidecar 0, no completion time 0
+          arm top  rows 26145  eff_n 4848/300  tokens 224/25
+          arm rest rows 60974  eff_n 10706/300  tokens 707/25
+          top-arm rows entered on a tie-break: second key 0, third key 0, of 26145
           usable weeks 9; selected: 2026-W44 (11155 rows, 56 counted snapshots), 2026-W47 (10053 rows, 56 counted snapshots), 2026-W49 (10303 rows, 56 counted snapshots), 2026-W50 (10391 rows, 55 counted snapshots)
-          gone_unseen share, both arms together 0.090
+          gone_unseen share, both arms together 0.091
 
 ===== python scripts/evaluate_followup.py --blind
 exit code: 0
 stderr: 0 lines (not shown)
 ----- stdout
-evaluator bc4b7503a547  log 792280 rows  watch rows 104600  watch sidecars 417
+evaluator bc4b7503a547  log 878811 rows  watch rows 124060  watch sidecars 466
 blind run: counts and coverage only; --unblind prints the decision outputs
-  H-0010  enrolled 3670  duplicate ca 0  bad timestamps 0  before start 153  lag over 96 h 6  population 3511
-          entry row found 3502/3511 = 0.997  (clause b share)
-          drops by reason: no_entry 9, bad_liq 2141, bad_price 0  kept 1361
-          last watch run 2026-12-14T18:05:47.652568+00:00
-          arm ABOVE kept 314  mature 305  immature 9  evaluable 225/60  censored 80  censored share 80/305 = 0.262
-          arm BELOW kept 1047  mature 928  immature 119  evaluable 644/60  censored 284  censored share 284/928 = 0.306
-          bad_liq by main pool id length: 66 chars 2130, 42 chars 11, other 0
-          kept by main pool id length: ABOVE 66 chars 257, 42 chars 57, other 0; BELOW 66 chars 774, 42 chars 273, other 0
+  H-0010  enrolled 4066  duplicate ca 0  bad timestamps 0  before start 153  lag over 96 h 6  population 3907
+          entry row found 3897/3907 = 0.997  (clause b share)
+          drops by reason: no_entry 10, bad_liq 2270, bad_price 0  kept 1627
+          last watch run 2026-12-20T21:05:43.709943+00:00
+          arm ABOVE kept 342  mature 318  immature 24  evaluable 235/60  censored 83  censored share 83/318 = 0.261
+          arm BELOW kept 1285  mature 1107  immature 178  evaluable 811/60  censored 296  censored share 296/1107 = 0.267
+          bad_liq by main pool id length: 66 chars 2258, 42 chars 12, other 0
+          kept by main pool id length: ABOVE 66 chars 278, 42 chars 64, other 0; BELOW 66 chars 997, 42 chars 288, other 0
           watch points: duplicate ts 0, unparseable ts 0, known with negative reserve_in_usd 0 (all arms, mature or not)
