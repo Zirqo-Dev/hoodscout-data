@@ -418,6 +418,11 @@ only; `scripts/followup.py` computes no return, gap or outcome, and reads
   pools, about 200 returned, backfills stalled). Enrolment and population
   rules are unchanged. H-0010's read report must disclose this change.
 - 2026-12-15: follow-up watch v2 (HS-95 pace + budget) from this commit; any future follow-up hypothesis takes a watermark after it.
+- 2026-12-24: `watchdog.py --followup-out` alerts on this watch in its own
+  issue, "HoodScout alert: follow-up coverage": newest run over 5 h old, or
+  two runs in a row that crashed or returned under 90% of pools, or that did
+  no backfill while some were pending. It reads the two newest sidecars only.
+  Force a test with the `followup_test` input of watchdog.yml.
 
 data/followup is exploratory until a hypothesis that uses it is registered; nothing reads it into a report before then.
 

@@ -14,12 +14,18 @@ cannot, so it depends on as little as possible.
 
 check_staleness() is pure: timestamps in, problems out. The CLI is a thin
 wrapper that finds the two timestamps and formats the result.
+
+A second, separate check (--followup-out, HS-95) covers the follow-up watch
+and feeds its own GitHub issue. The two share nothing but this file: each CLI
+call runs one check or the other, never both, so a fault in the follow-up
+check cannot stop the collection alert.
 """
 import argparse
 import glob
 import json
 import os
 import sys
+import traceback
 from datetime import datetime, timezone
 
 LATEST_PATH = "data/latest.json"
@@ -38,6 +44,12 @@ HOLDERS_MAX_S = 5 * 60 * 60
 # Without this a bad clock would read as permanently fresh, which is the one
 # failure a dead-man switch must not have.
 FUTURE_TOLERANCE_S = 5 * 60
+
+# The follow-up watch (scripts/followup.py) also runs 3-hourly. Only its small
+# .meta.json sidecars are read, never the .jsonl.gz watch rows.
+FOLLOWUP_GLOB = "data/followup/watch/*/*.meta.json"
+FOLLOWUP_MAX_S = 5 * 60 * 60
+FOLLOWUP_MIN_COVERAGE = 0.90
 
 FEEDS = (
     ("latest.json", LATEST_MAX_S),
@@ -220,6 +232,210 @@ def render(problems, now, latest_max_s=None):
     return "\n".join(lines) + "\n"
 
 
+# --------------------------------------------- follow-up coverage (HS-95)
+
+def read_followup_sidecars(pattern=None):
+    """-> [(path, dict or None)] for the two newest sidecars, newest first.
+
+    The path sorts chronologically (YYYY-MM-DD/HHMMSS.meta.json). None stands
+    for a file that is not a readable JSON object.
+    """
+    out = []
+    for path in sorted(glob.glob(pattern or FOLLOWUP_GLOB))[-2:][::-1]:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            d = None
+        out.append((path, d if isinstance(d, dict) else None))
+    return out
+
+
+def _counts(sidecar, *keys):
+    """-> the named counts, or None if any is missing or not a count."""
+    values = [(sidecar or {}).get(k) for k in keys]
+    if all(type(v) is int and v >= 0 for v in values):
+        return values
+    return None
+
+
+def bad_coverage(sidecar):
+    """True if this run crashed, returned under 90% of its pools, or cannot
+    be judged. A run with no pools to request is not bad: nothing was missed.
+
+    A crash counts because followup.py writes its sidecar even then, and one
+    that dies before the watch phase leaves every count at 0, which would
+    otherwise look like a quiet, healthy run.
+    """
+    counts = _counts(sidecar, "pools_requested", "pools_returned")
+    if counts is None or "crashed" not in sidecar:
+        return True
+    if sidecar["crashed"] is not None:
+        return True
+    requested, returned = counts
+    return requested > 0 and returned / requested < FOLLOWUP_MIN_COVERAGE
+
+
+def bad_backfill(sidecar):
+    """True if this run finished no backfill while some were pending, or
+    cannot be judged."""
+    counts = _counts(sidecar, "backfills_done", "backfills_pending")
+    if counts is None:
+        return True
+    done, pending = counts
+    return done == 0 and pending > 0
+
+
+def check_followup(sidecars, now):
+    """-> a list of problems, each {"kind", "message"}; empty means healthy.
+
+    Pure. `sidecars` is the newest runs, newest first, each a parsed sidecar
+    or None if the file was unreadable.
+
+    The messages are fixed text with no ages or counts: the workflow edits an
+    open issue only when its problem lines change, so a number in one would
+    rewrite the issue on every check. render_followup() carries the numbers.
+    """
+    out = []
+
+    def problem(kind, message):
+        out.append({"kind": kind, "message": "follow-up " + message})
+
+    value = (sidecars[0] or {}).get("run_ts") if sidecars else None
+    dt = parse_ts(value)
+    if value is None:
+        problem("missing", "stale: no run timestamp found")
+    elif dt is None:
+        problem("unreadable", "stale: the newest run timestamp is not "
+                              "readable")
+    elif (now - dt).total_seconds() < -FUTURE_TOLERANCE_S:
+        problem("ahead", "stale: the newest run timestamp is in the future")
+    elif (now - dt).total_seconds() > FOLLOWUP_MAX_S:
+        problem("stale", "stale: the newest run is over the %s limit"
+                % human(FOLLOWUP_MAX_S))
+
+    # Two in a row, so one rate-limited run is not an alert.
+    newest = sidecars[:2]
+    if len(newest) == 2:
+        if all(bad_coverage(s) for s in newest):
+            problem("coverage", "coverage: the two newest runs each crashed, "
+                                "returned under %d%% of their pools, or have "
+                                "unreadable counts"
+                    % round(FOLLOWUP_MIN_COVERAGE * 100))
+        if all(bad_backfill(s) for s in newest):
+            problem("backfill", "backfill: the two newest runs each finished "
+                                "no backfills while some were pending, or "
+                                "have unreadable counts")
+    return out
+
+
+def parse_followup_test(raw):
+    """-> True to force the follow-up alert. Absent, empty or "false" is off,
+    which is what a scheduled run passes; anything but "true" raises."""
+    raw = (raw or "").strip().lower()
+    if raw in ("", "false"):
+        return False
+    if raw == "true":
+        return True
+    raise ValueError("followup-test must be true or false, got %r" % raw)
+
+
+def describe_sidecar(path, sidecar, now):
+    """One line of numbers for the issue body and the log. Values go through
+    %r and are cut short, so an odd one cannot break the body's layout."""
+    if sidecar is None:
+        return "%s: not a readable JSON object" % path
+
+    def show(key):
+        return repr(sidecar.get(key))[:64]
+
+    dt = parse_ts(sidecar.get("run_ts"))
+    # The exception text stays in the sidecar; the issue only says it exists.
+    crashed = ("unknown" if "crashed" not in sidecar
+               else "no" if sidecar["crashed"] is None else "YES")
+    return ("%s: run_ts %s (age %s), pools returned/requested %s/%s, "
+            "backfills done %s, pending %s, crashed %s"
+            % (path, show("run_ts"),
+               human((now - dt).total_seconds() if dt else None),
+               show("pools_returned"), show("pools_requested"),
+               show("backfills_done"), show("backfills_pending"), crashed))
+
+
+def render_followup(problems, sidecars, now, test=False):
+    """The follow-up issue body. Only problem lines may start with "- "."""
+    lines = ["The follow-up watch needs a look. Checked at %s."
+             % now.isoformat(timespec="seconds"), ""]
+    lines += ["- %s" % p["message"] for p in problems]
+    if test:
+        lines += ["",
+                  "**THIS IS A TEST RUN.** The alert was forced by a manual "
+                  "dispatch, so the \"forced\" line above says nothing about "
+                  "the follow-up watch. The next normal run clears it."]
+    lines += ["", "Newest runs, as of the check time above. This text is "
+                  "only rewritten when the problem lines change, so these "
+                  "numbers can be older than the problem:", ""]
+    lines += ["    " + describe_sidecar(path, s, now) for path, s in sidecars]
+    if not sidecars:
+        lines.append("    no sidecar found under %s" % FOLLOWUP_GLOB)
+    lines += ["",
+              "Limits: newest run at most %s old; at least %d%% of pools "
+              "returned, and at least one backfill done while any are "
+              "pending, in one of the two newest runs."
+              % (human(FOLLOWUP_MAX_S), round(FOLLOWUP_MIN_COVERAGE * 100)),
+              "",
+              "If stale, check the follow-up job on cron-job.org first, then "
+              "the token expiry. Otherwise open the latest followup workflow "
+              "run and the sidecars named above."]
+    return "\n".join(lines) + "\n"
+
+
+def run_followup(out, now, test=False):
+    """Check the follow-up watch and write or clear its issue body.
+
+    -> 0, or 1 if the check itself broke. A broken check is loud twice: it
+    still writes a body, so an issue opens, and the non-zero exit turns the
+    run red and stops the workflow from closing an open alert on no evidence.
+    """
+    code = 0
+    try:
+        sidecars = read_followup_sidecars()
+        problems = check_followup([s for _path, s in sidecars], now)
+        if test:
+            problems.append({"kind": "test", "message":
+                             "follow-up alert forced by a manual test run"})
+        body = render_followup(problems, sidecars, now, test)
+        print("follow-up checked at %s" % now.isoformat(timespec="seconds"))
+        for path, s in sidecars:
+            print("  %s" % describe_sidecar(path, s, now))
+        if test:
+            print("  TEST RUN: the alert is forced")
+    except Exception:
+        traceback.print_exc()
+        problems = [{"kind": "broken",
+                     "message": "follow-up check itself failed"}]
+        body = ("The follow-up check could not run, so the state of the "
+                "follow-up watch is unknown. Checked at %s.\n\n- %s\n\n"
+                "See the log of the latest watchdog workflow run.\n"
+                % (now.isoformat(timespec="seconds"),
+                   problems[0]["message"]))
+        if test:
+            body += "\n**THIS IS A TEST RUN**, started by hand.\n"
+        code = 1
+
+    if problems:
+        print("%d problem(s):" % len(problems))
+        for p in problems:
+            print("  %s" % p["message"])
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        print("wrote %s" % out)
+    else:
+        print("no problems: the follow-up watch is inside its limits")
+        if os.path.exists(out):
+            os.remove(out)
+    return code
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", metavar="PATH", default=None,
@@ -232,12 +448,32 @@ def main(argv=None):
                          "minutes, for a manual run that is proving the "
                          "alert path works. Empty means no override. 0 "
                          "forces the alert.")
+    ap.add_argument("--followup-out", metavar="PATH", default=None,
+                    help="run ONLY the follow-up coverage check, and write "
+                         "or clear its issue body here")
+    ap.add_argument("--followup-test", metavar="BOOL", default=None,
+                    help="with --followup-out: true forces the follow-up "
+                         "alert, to prove its path works. Empty or false "
+                         "means off.")
     a = ap.parse_args(argv)
+    if a.followup_out:
+        if a.out or a.max_age_minutes is not None:
+            ap.error("--followup-out runs only the follow-up check; it does "
+                     "not take --out or --max-age-minutes")
+    elif a.followup_test is not None:
+        ap.error("--followup-test needs --followup-out")
 
     now = parse_ts(a.now) if a.now else datetime.now(timezone.utc)
     if now is None:
         print("--now is not a readable timestamp: %r" % a.now)
         return 2
+    if a.followup_out:
+        try:
+            test = parse_followup_test(a.followup_test)
+        except ValueError as e:
+            print("bad --followup-test: %s" % e)
+            return 2
+        return run_followup(a.followup_out, now, test)
     try:
         latest_max_s = parse_max_age_minutes(a.max_age_minutes)
     except ValueError as e:

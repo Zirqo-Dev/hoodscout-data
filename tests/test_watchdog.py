@@ -8,7 +8,9 @@ boundary either cries wolf every hour or stays silent through a real stall.
 check_staleness is pure, so `now` is placed either side of each threshold
 rather than waited for.
 """
+import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -419,3 +421,294 @@ def test_the_cli_rejects_a_bad_override_and_writes_nothing(tmp_path, capsys,
                    "--out", str(out_file)]) == 2
     assert "bad --max-age-minutes" in capsys.readouterr().out
     assert not out_file.exists(), "a rejected run must not alert either way"
+
+
+# ==================================================== follow-up coverage (HS-95)
+
+def side(ts=None, **kw):
+    """A healthy sidecar, one hour old, with any field overridden."""
+    d = {"run_ts": ts or ago(hours=1), "pools_requested": 100,
+         "pools_returned": 100, "backfills_done": 40, "backfills_pending": 700,
+         "crashed": None}
+    d.update(kw)
+    return d
+
+
+def without(key):
+    d = side()
+    del d[key]
+    return d
+
+
+def kinds(*sidecars):
+    return [p["kind"] for p in W.check_followup(list(sidecars), NOW)]
+
+
+CRASHED_EARLY = dict(pools_requested=0, pools_returned=0, backfills_done=0,
+                     backfills_pending=0, crashed="ValueError: x")
+LOW = dict(pools_returned=50)
+STUCK = dict(backfills_done=0, backfills_pending=5)
+
+
+def test_a_healthy_follow_up_is_no_problems():
+    assert kinds(side(), side(ago(hours=4))) == []
+
+
+# ------------------------------------------------------------- rule 1: stale
+
+@pytest.mark.parametrize("age,expected", [
+    (dict(hours=4, minutes=59, seconds=59), []),
+    (dict(hours=5), []),
+    (dict(hours=5, seconds=1), ["stale"]),
+])
+def test_follow_up_staleness_limit(age, expected):
+    assert kinds(side(ago(**age)), side(ago(hours=9))) == expected
+
+
+@pytest.mark.parametrize("ts,expected", [
+    (None, ["missing"]),
+    ("", ["unreadable"]),
+    ("soon", ["unreadable"]),
+    (1766577600, ["unreadable"]),
+    ((NOW + timedelta(minutes=5)).isoformat(), []),
+    ((NOW + timedelta(minutes=5, seconds=1)).isoformat(), ["ahead"]),
+])
+def test_follow_up_bad_timestamps(ts, expected):
+    assert kinds(side(run_ts=ts), side()) == expected
+
+
+def test_only_the_newest_follow_up_timestamp_is_judged():
+    assert kinds(side(), side(run_ts="soon")) == []
+
+
+# ---------------------------------------------------------- rule 2: coverage
+
+@pytest.mark.parametrize("requested,returned,expected", [
+    (1000, 901, []),
+    (1000, 900, []),
+    (10, 9, []),
+    (1000, 899, ["coverage"]),
+])
+def test_follow_up_coverage_limit(requested, returned, expected):
+    s = side(pools_requested=requested, pools_returned=returned)
+    assert kinds(s, s) == expected
+
+
+def test_no_pools_requested_is_not_a_division_by_zero_or_an_alert():
+    s = side(pools_requested=0, pools_returned=0)
+    assert kinds(s, s) == []
+
+
+# ---------------------------------------------------------- rule 3: backfill
+
+@pytest.mark.parametrize("done,pending,expected", [
+    (1, 5, []),
+    (0, 0, []),
+    (0, 1, ["backfill"]),
+])
+def test_follow_up_backfill_limit(done, pending, expected):
+    s = side(backfills_done=done, backfills_pending=pending)
+    assert kinds(s, s) == expected
+
+
+# ------------------------------------------------------------ two in a row
+
+@pytest.mark.parametrize("bad,expected", [
+    (side(**LOW), "coverage"),
+    (side(**CRASHED_EARLY), "coverage"),
+    (side(**STUCK), "backfill"),
+])
+def test_one_bad_run_does_not_alert_but_two_do(bad, expected):
+    assert kinds(bad, side()) == []
+    assert kinds(side(), bad) == []
+    assert kinds(bad) == [], "a single sidecar cannot be two in a row"
+    assert kinds(bad, bad) == [expected]
+
+
+def test_a_crash_next_to_a_low_coverage_run_alerts():
+    crash, low = side(**CRASHED_EARLY), side(**LOW)
+    assert kinds(crash, low) == kinds(low, crash) == ["coverage"]
+
+
+def test_a_crash_with_full_coverage_still_counts_as_a_bad_run():
+    s = side(crashed="OSError: disk", backfills_pending=0)
+    assert kinds(s, s) == ["coverage"]
+
+
+@pytest.mark.parametrize("key,expected", [
+    ("pools_requested", "coverage"),
+    ("pools_returned", "coverage"),
+    ("crashed", "coverage"),
+    ("backfills_done", "backfill"),
+    ("backfills_pending", "backfill"),
+])
+def test_missing_keys_are_a_bad_run_for_their_own_rule(key, expected):
+    assert kinds(without(key), without(key)) == [expected]
+    assert kinds(without(key), side()) == []
+
+
+@pytest.mark.parametrize("junk", [None, "100", -1, 1.5, True, [], {}])
+def test_malformed_counts_are_a_bad_run(junk):
+    s = side(pools_returned=junk)
+    assert kinds(s, s) == ["coverage"]
+
+
+def test_unreadable_sidecars():
+    assert kinds(None, side()) == ["missing"]
+    assert kinds(side(), None) == []
+    assert kinds(None, None) == ["missing", "coverage", "backfill"]
+
+
+def test_no_sidecars_at_all():
+    assert kinds() == ["missing"]
+
+
+# ---------------------------------------------------------- stable text
+
+def problem_lines(body):
+    return [x for x in body.splitlines() if x.startswith("- ")]
+
+
+def test_follow_up_problem_lines_do_not_move_while_the_problem_lasts():
+    """The workflow edits an open issue only when these lines change."""
+    def body(hours, returned, pending):
+        s = side(ago(hours=hours), pools_returned=returned,
+                 backfills_done=0, backfills_pending=pending)
+        pairs = [("a", s), ("b", s)]
+        return W.render_followup(W.check_followup([s, s], NOW), pairs, NOW)
+
+    one, two = body(6, 50, 10), body(31, 12, 999)
+    assert len(problem_lines(one)) == 3
+    assert problem_lines(one) == problem_lines(two)
+    assert "12/100" in two and "pending 999" in two, "numbers go in the body"
+
+
+def test_an_odd_value_cannot_add_a_problem_line():
+    s = side(run_ts="x\n- fake", crashed="boom\n- fake")
+    body = W.render_followup([], [("a", s)], NOW)
+    assert problem_lines(body) == []
+    assert "boom" not in body
+
+
+# --------------------------------------------------------------- disk and CLI
+
+@pytest.fixture
+def watch(tmp_path, monkeypatch):
+    """-> write(name, content) into an otherwise missing watch folder."""
+    root = tmp_path / "watch"
+    monkeypatch.setattr(W, "FOLLOWUP_GLOB", str(root / "*" / "*.meta.json"))
+
+    def write(name, content):
+        p = root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content if isinstance(content, str)
+                     else json.dumps(content))
+    return write
+
+
+def follow(out, *extra):
+    return W.main(["--now", NOW.isoformat(), "--followup-out", str(out),
+                   *extra])
+
+
+def test_the_two_newest_sidecars_are_read_newest_first(watch):
+    watch("2026-10-19/210500.meta.json", {"n": 1})
+    watch("2026-10-20/000500.meta.json", {"n": 2})
+    watch("2026-10-20/030500.meta.json", {"n": 3})
+    watch("2026-10-20/030500.jsonl.gz", "never opened")
+    assert [s for _p, s in W.read_followup_sidecars()] == [{"n": 3}, {"n": 2}]
+
+
+@pytest.mark.parametrize("junk", ["{not json", "", "[1, 2]", "null"])
+def test_a_malformed_sidecar_reads_as_none(watch, junk):
+    watch("2026-10-20/030500.meta.json", junk)
+    assert W.read_followup_sidecars()[0][1] is None
+
+
+def test_the_follow_up_cli_writes_then_clears_its_body(tmp_path, watch):
+    out = tmp_path / "FOLLOWUP.txt"
+    assert follow(out) == 0, "a missing folder is an alert, not a crash"
+    assert "no run timestamp found" in out.read_text()
+    watch("2026-10-20/110000.meta.json", side())
+    assert follow(out) == 0
+    assert not out.exists()
+
+
+def test_a_broken_follow_up_check_is_loud(tmp_path, watch, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(W, "check_followup", boom)
+    out = tmp_path / "FOLLOWUP.txt"
+    assert follow(out) == 1, "non-zero keeps the close step shut"
+    assert problem_lines(out.read_text()) == ["- follow-up check itself failed"]
+
+
+# --------------------------------------------------- the follow-up test switch
+
+@pytest.mark.parametrize("args", [
+    (), ("--followup-test", ""), ("--followup-test", "false")])
+def test_the_follow_up_test_switch_is_off_by_default(tmp_path, watch, args):
+    watch("2026-10-20/110000.meta.json", side())
+    out = tmp_path / "FOLLOWUP.txt"
+    assert follow(out, *args) == 0
+    assert not out.exists()
+
+
+def test_the_follow_up_test_switch_forces_and_then_clears(tmp_path, watch):
+    watch("2026-10-20/110000.meta.json", side())
+    out = tmp_path / "FOLLOWUP.txt"
+    assert follow(out, "--followup-test", "true") == 0
+    body = out.read_text()
+    assert "THIS IS A TEST RUN" in body
+    assert problem_lines(body) == ["- follow-up alert forced by a manual "
+                                   "test run"]
+    assert follow(out, "--followup-test", "") == 0
+    assert not out.exists(), "the next normal run lets the close step fire"
+
+
+def test_a_real_follow_up_problem_does_not_say_test(tmp_path, watch):
+    out = tmp_path / "FOLLOWUP.txt"
+    follow(out)
+    assert "TEST RUN" not in out.read_text()
+
+
+def test_a_bad_follow_up_test_value_is_rejected(tmp_path, watch, capsys):
+    out = tmp_path / "FOLLOWUP.txt"
+    assert follow(out, "--followup-test", "maybe") == 2
+    assert "bad --followup-test" in capsys.readouterr().out
+    assert not out.exists()
+
+
+def test_the_two_checks_and_their_overrides_never_mix(tmp_path):
+    for args in (["--followup-out", "x", "--out", "y"],
+                 ["--followup-out", "x", "--max-age-minutes", "0"],
+                 ["--followup-test", "true"]):
+        with pytest.raises(SystemExit) as e:
+            W.main(args)
+        assert e.value.code == 2
+
+
+def test_the_collection_alert_never_runs_the_follow_up_check(tmp_path,
+                                                             monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("follow-up code reached")
+    for name in ("read_followup_sidecars", "check_followup",
+                 "render_followup", "run_followup"):
+        monkeypatch.setattr(W, name, boom)
+    monkeypatch.setattr(W, "read_latest", lambda *a, **k: ago(hours=9))
+    monkeypatch.setattr(W, "newest_holders_ts", lambda *a, **k: NOW.isoformat())
+    out = tmp_path / "STALE.txt"
+    assert W.main(["--now", NOW.isoformat(), "--out", str(out)]) == 0
+    assert out.read_text() == W.render(
+        check(latest=ago(hours=9), holders=NOW.isoformat()), NOW)
+    assert "follow-up" not in out.read_text()
+
+
+def test_the_workflow_passes_the_test_switch_through_env_only():
+    text = (Path(__file__).parent.parent
+            / ".github/workflows/watchdog.yml").read_text(encoding="utf-8")
+    block = text.split("      followup_test:\n")[1].split("\n\n")[0]
+    assert "type: boolean" in block and "default: false" in block
+    assert [x.strip() for x in text.splitlines()
+            if "inputs.followup_test" in x] == [
+        "FOLLOWUP_TEST: ${{ inputs.followup_test }}"]

@@ -29,9 +29,19 @@ on:
           scheduled runs, which pass nothing.
         required: false
         default: ""
+      followup_test:
+        description: >-
+          Force the separate follow-up coverage alert, to prove its path end
+          to end. The next normal run closes it if the data is healthy. Does
+          not affect the collection alert. Off on scheduled runs, which pass
+          nothing.
+        type: boolean
+        required: false
+        default: false
 
-# Read the data, write one issue. No secrets, and this workflow never
-# commits: it reads timestamps off disk and reports.
+# Read the data, write one issue per alert (collection, follow-up coverage).
+# No secrets, and this workflow never commits: it reads files off disk and
+# reports.
 permissions:
   contents: read
   issues: write
@@ -114,4 +124,63 @@ jobs:
           for n in "${issues[@]}"; do
             gh issue close "$n" --comment \
               "Collection is fresh again: both feeds are inside their thresholds as of $(date -u +%Y-%m-%dT%H:%MZ). Closed by the watchdog."
+          done
+
+      # ---------------------------------------- follow-up coverage (HS-95)
+      # A separate alert with its own issue. It comes last, so nothing here
+      # can stop the collection alert above; !cancelled() makes it run even
+      # when a step above failed, so the reverse holds too.
+      - name: Check follow-up coverage
+        # Writes FOLLOWUP.txt only when something is wrong. If the check
+        # itself breaks it writes the file AND exits non-zero: the issue
+        # opens, the run goes red, and the close step below stays shut.
+        id: followup
+        if: ${{ !cancelled() }}
+        env:
+          FOLLOWUP_TEST: ${{ inputs.followup_test }}
+        run: python scripts/watchdog.py --followup-out FOLLOWUP.txt --followup-test "$FOLLOWUP_TEST"
+
+      - name: Open or update the follow-up alert
+        if: ${{ !cancelled() && hashFiles('FOLLOWUP.txt') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="HoodScout alert: follow-up coverage"
+          body=$(cat FOLLOWUP.txt)
+
+          mapfile -t issues < <(gh issue list --state open --search "\"$title\" in:title" \
+            --json number,title --jq "[.[] | select(.title == \"$title\") | .number] | sort | .[]")
+
+          if [ -n "${issues[0]:-}" ]; then
+            keep="${issues[0]}"
+            # Same rule as the alert above: compare the problem lines only.
+            current=$(gh issue view "$keep" --json body --jq .body | grep '^- ' || true)
+            incoming=$(grep '^- ' FOLLOWUP.txt || true)
+            if [ "$current" = "$incoming" ]; then
+              echo "#$keep already reports the same problems, skipping edit"
+            else
+              gh issue edit "$keep" --body "$body"
+            fi
+            for extra in "${issues[@]:1}"; do
+              gh issue close "$extra" --comment "Duplicate of #$keep, closing."
+            done
+          else
+            gh issue create --title "$title" --body "$body" --label pipeline
+          fi
+
+      - name: Close the follow-up alert if the watch is healthy again
+        if: ${{ !cancelled() && steps.followup.outcome == 'success' && hashFiles('FOLLOWUP.txt') == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="HoodScout alert: follow-up coverage"
+          mapfile -t issues < <(gh issue list --state open --search "\"$title\" in:title" \
+            --json number,title --jq "[.[] | select(.title == \"$title\") | .number] | sort | .[]")
+          if [ -z "${issues[0]:-}" ]; then
+            echo "no open alert, nothing to close"
+            exit 0
+          fi
+          for n in "${issues[@]}"; do
+            gh issue close "$n" --comment \
+              "The follow-up watch is healthy again: no problems found as of $(date -u +%Y-%m-%dT%H:%MZ). Closed by the watchdog."
           done
